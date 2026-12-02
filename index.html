@@ -85,6 +85,15 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .sources h2{font-family:var(--f-display);font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--peach);margin:0}
 .sources ul{margin:0;padding-left:18px;display:grid;gap:4px}
 .sources p{margin:0}
+.legal{margin-top:24px;padding-top:14px;border-top:1px solid rgba(233,182,140,.18);color:var(--text-3);font-size:13px;display:flex;flex-wrap:wrap;gap:6px 18px}
+.legal a{color:var(--text-2)}
+.ack{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(6,14,28,.82)}
+.ack[hidden]{display:none}
+.ack-card{max-width:560px;width:100%;max-height:calc(100vh - 32px);overflow:auto;background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.ack-card h2{font-family:var(--f-display);font-size:26px;margin:0 0 10px;color:var(--text)}
+.ack-card p{margin:0 0 12px;color:var(--text-2);font-size:15px}
+.ack-card p.strong{color:var(--text);font-weight:600}
+.ack-btn{display:block;width:100%;margin-top:6px;padding:12px;border:0;border-radius:10px;background:var(--peach);color:#1a1206;font:700 17px var(--f-body);cursor:pointer}
 
 /* study sheet */
 .scrim{position:fixed;inset:0;background:rgba(4,10,22,.55);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
@@ -223,9 +232,38 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
       <li>Airman Certification Standards: Private (6C), Commercial (7B), Instrument (8C), Flight Instructor (25)</li>
     </ul>
     <p>ACS tolerances here are summaries. Confirm them against the current FAA ACS. Blocks marked for PRP to fill in need school policy added.</p>
+    <div class="legal">
+      <span>© 2026 PRP Aviation. All rights reserved.</span>
+      <a href="policy.html#terms">Terms of Use</a>
+      <a href="policy.html">Student Responsibility Policy</a>
+    </div>
   </footer>
 </div>
 
+<div class="ack" id="ack" role="dialog" aria-modal="true" aria-labelledby="ack-title" hidden>
+  <div class="ack-card">
+    <h2 id="ack-title">Before you start</h2>
+    <p>PRP Aviation's study materials are learning aids. They are not a substitute for the FARs, the AIM, your aircraft's POH/AFM, the PRP Flight Operations Manual or your instructor, and they may contain errors or be out of date. When anything conflicts, the official source and your instructor govern.</p>
+    <p>You are responsible for your own training: scheduling, preparation, research and safe decision-making. Course cost and time are not guaranteed, and estimates are not quotes. Flight training carries real risk.</p>
+    <p>PRP's materials, Building Blocks designs and branding are © 2026 PRP Aviation and may not be copied or reused without PRP's written permission.</p>
+    <p class="strong">By selecting I understand, I confirm that I have read and agree to the <a href="policy.html">PRP Aviation Student Responsibility Policy and Terms of Use</a>, including the assumption of risk and limitation of liability.</p>
+    <button class="ack-btn" id="ack-ok" type="button">I understand</button>
+  </div>
+</div>
+<script>
+// One-time "I understand": shown once per browser. A link from the PRP Training app carries ?ack=1 when the student
+// already accepted there (recorded per student in PRP's database), so they aren't asked again here.
+(()=>{
+const KEY="prp-policy-ack",VERSION="2026-12-02",box=document.getElementById("ack");
+let seen=null;try{seen=localStorage.getItem(KEY)}catch(e){}
+const remember=()=>{try{localStorage.setItem(KEY,JSON.stringify({v:VERSION,at:new Date().toISOString()}))}catch(e){}};
+try{if(new URLSearchParams(location.search).get("ack")==="1"){remember();seen="app"}}catch(e){}
+if(seen)return;
+box.hidden=false;document.documentElement.style.overflow="hidden";
+const ok=document.getElementById("ack-ok");ok.focus();
+ok.addEventListener("click",()=>{remember();box.hidden=true;document.documentElement.style.overflow=""});
+})();
+</script>
 <div class="scrim" id="scrim"></div>
 <aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title" aria-hidden="true">
   <div class="sheet-head">

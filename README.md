@@ -10,4 +10,6 @@ Blocks also cite aircraft manuals by section and page (Cessna 172K, Cirrus SR20 
 
 `index.html` is a single file with its data and logo built in. Its source is the project's `building-blocks/website/prp-building-blocks-all-programs-beta.html`.
 
+`policy.html` is the PRP Aviation Student Responsibility Policy and Terms of Use. The first visit shows a one-time "I understand" notice, remembered in that browser. Links from the PRP Training app carry `?ack=1` once the student has accepted in the app (where each acceptance is recorded per student), so they skip it. Every page has the copyright line and a Terms of Use link in its footer.
+
 Copyright (c) 2026 PRP Aviation. All rights reserved.
