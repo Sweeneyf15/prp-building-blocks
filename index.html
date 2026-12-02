@@ -45,6 +45,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .progress .nums b{font-size:28px;color:var(--text)}
 .bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:rgba(228,237,247,.15)}
 .bar span{display:block;height:100%}
+.from-app{margin:0 0 6px;font-size:13px;color:var(--text-2)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--text-2)}
 .legend i{display:inline-block;width:12px;height:14px;margin-right:6px;vertical-align:-2px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 
@@ -178,6 +179,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
     </div>
     <div class="progress" aria-live="polite">
       <div class="nums" id="nums"></div>
+      <p class="from-app" id="from-app" hidden>Colored from your PRP Training app: the blocks your instructor marked.</p>
       <div class="bar" id="bar"></div>
       <div class="legend">
         <span><i style="background:var(--blk-new)"></i>Not started</span>
@@ -272,6 +274,20 @@ let state={s:{},c:{}};
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{}}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 const st=id=>state.s[id]||0;
+// Progress from the PRP Training app, sent in the link: ?done=ppl-solo,...&intro=...&todo=...
+// The instructor's marks replace this browser's for the blocks listed; other blocks keep their own marks.
+let fromApp=false;
+try{
+  const q=new URLSearchParams(location.search),ids=k=>(q.get(k)||"").split(",").filter(id=>ALL[id]);
+  const marks=[[ids("todo"),0],[ids("intro"),1],[ids("done"),2]];
+  if(marks.some(([l])=>l.length)){
+    marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));
+    save();fromApp=true;
+    // Keeps the program or block in the address, not the progress, so a shared or saved link carries none.
+    history.replaceState(null,"",location.pathname+location.hash);
+  }
+}catch(e){}
+if(fromApp)document.getElementById("from-app").hidden=false;
 let prog="ppl";
 const P=()=>PROGRAMS[prog];
 const R=b=>P().single?b.grow:b.row, X=b=>P().single?b.gx:b.x, same=(a,b)=>P().single||a.phase===b.phase;
@@ -373,7 +389,8 @@ function render(b){
 }
 function open(id){
   const b=ALL[id];if(!b)return;
-  if(b.prog!==prog){prog=b.prog;drawBoard()}
+  // Draws the board first when it isn't showing yet, as on a Private Pilot block link opened fresh.
+  if(b.prog!==prog||!document.getElementById("hex-"+id)){prog=b.prog;drawBoard()}
   if(!cur) lastFocus=document.activeElement;
   if(cur){const o=document.getElementById("hex-"+cur.id);if(o)o.setAttribute("aria-expanded","false")}
   cur=b;render(b);
