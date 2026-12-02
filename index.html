@@ -139,6 +139,8 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .ready input:checked+span{color:var(--text-3);text-decoration:line-through;text-decoration-color:var(--text-3)}
 .ac-seg{flex-wrap:wrap}
 .ac-seg button{padding:5px 11px;font-size:13px}
+.linkish{all:unset;cursor:pointer;color:var(--peach);text-decoration:underline}
+.linkish:focus-visible{outline:2px solid var(--peach)}
 .poh-t{font-size:14px;color:var(--text-2);margin:0}
 .poh .ref{grid-template-columns:minmax(64px,auto) 1fr}
 .poh .ref .fx{display:block;font-size:13px;color:var(--text-3)}
@@ -283,10 +285,20 @@ let state={s:{},c:{}};
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{}}}}catch(e){}
 const AC_KEY="prp-building-blocks-aircraft";
 let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
+// The student's aircraft from the PRP Training app link (?ac=c172 or sr20): only that aircraft's POH is shown.
+const AC_GROUPS={c172:["C172K"],sr20:["SR20G6","SR20G7"],sr20g6:["SR20G6"],sr20g7:["SR20G7"]};
+const LOCK_KEY="prp-building-blocks-aircraft-lock";
+let acLock=null;try{const v=localStorage.getItem(LOCK_KEY);if(AC_GROUPS[v])acLock=v}catch(e){}
+let acFromLink=false;
+try{const v=(new URLSearchParams(location.search).get("ac")||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(v){acFromLink=true;
+    if(AC_GROUPS[v]){acLock=v;try{localStorage.setItem(LOCK_KEY,v)}catch(e){}}
+    else{acLock=null;try{localStorage.removeItem(LOCK_KEY)}catch(e){}}}}catch(e){}
 const acFor=pk=>acPick||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
 function pohHTML(b){
   const ts=BLOCK_POH[b.id];if(!ts)return "";
-  const have=Object.keys(AIRCRAFT).filter(k=>(b.prog!=="sr"||k!=="C172K")&&ts.some(t=>POH[t][k]));if(!have.length)return "";
+  const allowed=k=>acLock?AC_GROUPS[acLock].includes(k):(b.prog!=="sr"||k!=="C172K");
+  const have=Object.keys(AIRCRAFT).filter(k=>allowed(k)&&ts.some(t=>POH[t][k]));if(!have.length)return "";
   let ac=acFor(b.prog);if(!have.includes(ac))ac=have[0];
   const A=AIRCRAFT[ac];
   let h=`<div class="seg ac-seg" role="group" aria-label="Aircraft">${have.map(k=>`<button data-ac="${k}" aria-pressed="${k===ac}">${esc(AIRCRAFT[k].name)}</button>`).join("")}</div>`;
@@ -295,6 +307,7 @@ function pohHTML(b){
   ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
     h+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${esc(ti)}${fx?`<span class="fx">${esc(fx)}</span>`:""}</span></div>`}));
   h+=`</div><p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
+  if(acLock) h+=`<p class="sub">Showing your airplane from the PRP Training app. <button class="linkish" data-unlock="1">Show all aircraft</button></p>`;
   if(A.extra) h+=`<p class="sub">Also see: ${A.extra.map(([n,u])=>u?`<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`:esc(n)).join(" · ")}</p>`;
   return h;
 }
@@ -313,6 +326,7 @@ try{
     history.replaceState(null,"",location.pathname+location.hash);
   }
 }catch(e){}
+if(acFromLink&&!fromApp)try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}
 if(fromApp)document.getElementById("from-app").hidden=false;
 let prog="ppl";
 const P=()=>PROGRAMS[prog];
@@ -447,6 +461,7 @@ document.getElementById("sh-status").addEventListener("click",e=>{
   document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(x===btn)));
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
+  if(e.target.closest("[data-unlock]")&&cur){acLock=null;try{localStorage.removeItem(LOCK_KEY)}catch(e){}const y=body.scrollTop;render(cur);body.scrollTop=y;return}
   const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
     const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
 body.addEventListener("change",e=>{
