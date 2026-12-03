@@ -251,7 +251,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
       <li>FAA handbooks, free on faa.gov: PHAK (FAA-H-8083-25C), AFH (FAA-H-8083-3C), Instrument Flying Handbook (FAA-H-8083-15B), Instrument Procedures Handbook (FAA-H-8083-16B), Aviation Instructor's Handbook (FAA-H-8083-9B)</li>
       <li>14 CFR, the AIM and FAA advisory circulars, including AC 61-65, AC 61-98E, AC 61-67C and AC 120-111</li>
       <li>PRP Aviation Flight Operations Manual (FOM), v1.5, August 2026, on prpaviation.com</li>
-      <li>Aircraft manuals, cited by section and page (not hosted here): Cessna 172K Owner's Manual (1970), Cirrus SR20 G6 POH/AFM (P/N 11934-005), Cirrus SR20 G7 AFM (P/N 44763-001) and Pilot's Information Manual. Also PRP's papers "Flying Instrument Approaches in the Cirrus" and "SR-20/22 Engine Failure Decision Making" (prpaviation.com), the Cirrus Handbook of Aeronautical Knowledge and the Cirrus iFOM (purchased separately)</li>
+      <li>Aircraft manuals, cited by section and page and open to signed-in PRP members only: Cessna 172K Owner's Manual (1970), Cirrus SR20 G6 POH/AFM (P/N 11934-005) and Cirrus SR20 G7 AFM (P/N 44763-001). The G7 Pilot's Information Manual is cited but not provided. Also PRP's papers "Flying Instrument Approaches in the Cirrus" and "SR-20/22 Engine Failure Decision Making" (prpaviation.com), the Cirrus Handbook of Aeronautical Knowledge and the Cirrus iFOM (purchased separately)</li>
       <li>Airman Certification Standards: Private (6C), Commercial (7B), Instrument (8C), Flight Instructor (25)</li>
     </ul>
     <p>ACS tolerances here are summaries. Confirm them against the current FAA ACS. Blocks marked for PRP to fill in need school policy added.</p>
@@ -371,12 +371,30 @@ function pohHTML(b){
   let h=`<div class="seg ac-seg" role="group" aria-label="Aircraft">${have.map(k=>`<button data-ac="${k}" aria-pressed="${k===ac}">${esc(AIRCRAFT[k].name)}</button>`).join("")}</div>`;
   h+=`<p class="poh-t">${esc(A.t)}</p><div class="refs poh">`;
   const seen=new Set();
-  ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
-    h+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${esc(ti)}${fx?`<span class="fx">${esc(fx)}</span>`:""}</span></div>`}));
-  h+=`</div><p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
+  ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx,pdf])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
+    const label=pdf&&A.pdf?`<button class="linkish poh-open" data-pdf="${ac}" data-page="${pdf}" title="Open the ${esc(A.name)} POH at this page">${esc(ti)}</button>`:esc(ti);
+    h+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${label}${fx?`<span class="fx">${esc(fx)}</span>`:""}</span></div>`}));
+  h+=`</div>`;
+  if(A.pdf) h+=`<p class="sub"><button class="linkish poh-open" data-pdf="${ac}" data-page="1">Open the full ${esc(A.name)} POH (PDF)</button>. Tap a reference to open it at that page. For PRP members only: please don't share it.</p><p class="sub poh-err" role="alert" hidden></p>`;
+  h+=`<p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
   if(acLock) h+=`<p class="sub">Showing your airplane from the PRP Training app. <button class="linkish" data-unlock="1">Show all aircraft</button></p>`;
   if(A.extra) h+=`<p class="sub">Also see: ${A.extra.map(([n,u])=>u?`<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`:esc(n)).join(" · ")}</p>`;
   return h;
+}
+// Opens a POH PDF at a page. The PDFs sit in PRP's private storage; the study-site function hands a signed-in
+// member a link that works for a few minutes. The tab opens first, so the browser doesn't block it as a pop-up.
+async function openPoh(btn){
+  const err=body.querySelector(".poh-err");if(err)err.hidden=true;
+  const w=window.open("","_blank");
+  try{
+    if(w)w.document.write("<p style='font-family:sans-serif;padding:16px'>Opening the POH…</p>");
+    const r=await window.prpPohLink(btn.dataset.pdf);
+    const url=r.url+"#page="+(+btn.dataset.page||1);
+    if(w)w.location.replace(url);else location.href=url;
+  }catch(e){
+    if(w)w.close();
+    if(err){err.textContent="Couldn't open the POH: "+(e.message||"try again in a minute")+".";err.hidden=false}
+  }
 }
 function fomHTML(b){
   const ts=BLOCK_FOM[b.id];if(!ts)return "";
@@ -565,6 +583,7 @@ document.getElementById("sh-status").addEventListener("click",e=>{
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
   if(e.target.closest("[data-unlock]")&&cur){acLock=null;try{localStorage.removeItem(LOCK_KEY)}catch(e){}const y=body.scrollTop;render(cur);body.scrollTop=y;return}
+  const po=e.target.closest(".poh-open");if(po){openPoh(po);return}
   const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
     const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
 body.addEventListener("change",e=>{
@@ -697,6 +716,7 @@ function denied(a){
 }
 gbody.addEventListener("click",e=>{if(e.target.closest("[data-out]"))signOut()});
 // Used by a locked course's Request access button.
+window.prpPohLink=async ac=>call(FN+"/poh?ac="+encodeURIComponent(ac),{method:"GET",token:await token()});
 window.prpRequestCourse=async program=>call(SB+"/rest/v1/rpc/request_course_access",{body:{program},token:await token()});
 async function signOut(){const t=session&&session.at;saveSession(null);
   if(t)try{await call(SB+"/auth/v1/logout",{token:t})}catch(e){}
