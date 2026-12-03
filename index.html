@@ -129,6 +129,9 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .seg button i{width:10px;height:12px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .seg button[aria-pressed="true"]{background:rgba(233,182,140,.16);color:var(--text)}
 .seg button:focus-visible{outline:2px solid var(--peach);outline-offset:-2px}
+.seg button:disabled{cursor:default;opacity:.5}
+.seg button[aria-pressed="true"]:disabled{opacity:1}
+.st-note{margin:6px 0 0;font-size:13px;color:var(--text-2)}
 .sheet-body{overflow-y:auto;padding:18px max(20px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) 22px;display:grid;gap:22px;align-content:start}
 .rel{display:grid;gap:6px;font-size:14px;color:var(--text-3)}
 .rel .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -307,6 +310,7 @@ ok.addEventListener("click",()=>{remember();box.hidden=true;document.documentEle
       <button data-v="1"><i style="background:var(--blk-intro)"></i>Introduced</button>
       <button data-v="2"><i style="background:var(--blk-done)"></i>Complete</button>
     </div>
+    <p class="st-note" id="sh-st-note" hidden></p>
   </div>
   <div class="sheet-body" id="sh-body"></div>
 </aside>
@@ -347,9 +351,17 @@ function refHTML(s){
   return out+esc(s.slice(last));
 }
 const ALL={};Object.entries(PROGRAMS).forEach(([pk,p])=>p.blocks.forEach(b=>{b.prog=pk;ALL[b.id]=b}));
-const KEY="prp-building-blocks-v1";
+// Block marks are kept per signed-in person, so a demo, or a second person on the same browser, doesn't mix into a
+// student's board. PRP staff have no progress of their own: their marks last only until the tab closes, and an app
+// link for a student replaces them. Until December 2026 every visitor on a browser shared one key: it moves to the
+// first student who signs in there, and is dropped for staff.
+const STAFF=!!PRP_CONTENT.STAFF,WHO=String(PRP_CONTENT.WHO||"").trim().toLowerCase();
+const OLD_KEY="prp-building-blocks-v1",KEY=OLD_KEY+":"+(STAFF?"staff":WHO||"guest");
+const store=(()=>{try{return STAFF?window.sessionStorage:window.localStorage}catch(e){return null}})();
 let state={s:{},c:{}};
-try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{}}}}catch(e){}
+try{const old=localStorage.getItem(OLD_KEY);
+  if(old!==null){if(!STAFF&&WHO&&localStorage.getItem(KEY)===null)localStorage.setItem(KEY,old);localStorage.removeItem(OLD_KEY)}}catch(e){}
+try{const raw=store.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{}}}}catch(e){}
 const AC_KEY="prp-building-blocks-aircraft";
 let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
 // The student's aircraft from the PRP Training app link (?ac=c172 or sr20): only that aircraft's POH is shown.
@@ -407,16 +419,19 @@ function fomHTML(b){
   if(!rows)return "";
   return `<div class="refs poh">${rows}</div><p class="sub"><a href="${FOM_URL}" target="_blank" rel="noopener">Open the PRP Flight Operations Manual (PDF)</a>. Tap a topic to open the FOM at that page.</p>`;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function save(){try{store.setItem(KEY,JSON.stringify(state))}catch(e){}}
 const st=id=>state.s[id]||0;
 // Progress from the PRP Training app, sent in the link: ?done=ppl-solo,...&intro=...&todo=...
 // The instructor's marks replace this browser's for the blocks listed; other blocks keep their own marks.
-let fromApp=false;
+// For staff, the link is one student's board: it replaces every mark.
+// appIds: the blocks the instructor marks in the app. A student can't change those here, only the others.
+let fromApp=false;const appIds=new Set();
 try{
   const q=new URLSearchParams(location.search),ids=k=>(q.get(k)||"").split(",").filter(id=>ALL[id]);
   const marks=[[ids("todo"),0],[ids("intro"),1],[ids("done"),2]];
   if(marks.some(([l])=>l.length)){
-    marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));
+    if(STAFF)state.s={};
+    marks.forEach(([l,v])=>l.forEach(id=>{appIds.add(id);if(v)state.s[id]=v;else delete state.s[id]}));
     save();fromApp=true;
     // Keeps the program or block in the address, not the progress, so a shared or saved link carries none.
     history.replaceState(null,"",location.pathname+location.hash);
@@ -428,10 +443,14 @@ if(acFromLink&&!fromApp)try{history.replaceState(null,"",location.pathname+locat
 // Their airplane comes along too, unless an app link already set it.
 try{const g=PRP_CONTENT.PROGRESS;
   if(g){const ids=l=>(l||[]).filter(id=>ALL[id]),marks=[[ids(g.todo),0],[ids(g.intro),1],[ids(g.done),2]];
-    if(marks.some(([l])=>l.length)){marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));save();fromApp=true}
+    if(marks.some(([l])=>l.length)){marks.forEach(([l,v])=>l.forEach(id=>{appIds.add(id);if(v)state.s[id]=v;else delete state.s[id]}));save();fromApp=true}
     if(!acFromLink&&AC_GROUPS[g.ac]){acLock=g.ac;try{localStorage.setItem(LOCK_KEY,g.ac)}catch(e){}}}
 }catch(e){}
-if(fromApp)document.getElementById("from-app").hidden=false;
+if(fromApp){const n=document.getElementById("from-app");n.hidden=false;
+  if(STAFF)n.textContent="Showing the student's blocks from the PRP Training app, as their instructor marked them.";}
+document.getElementById("hint").textContent=STAFF
+  ?"Instructor view: marks you tap here are only for showing how the blocks work. They aren't saved, and they clear when you close this tab. To see a student's progress, open their blocks from the PRP Training app."
+  :"Start at the bottom and build up to the top. Tap a block to study it. Your instructor marks your blocks in the PRP Training app, and they show here every time you sign in. Blocks the app doesn't track, such as First Steps, you can mark yourself.";
 // Locked courses (not enrolled, not unlocked by an instructor) come with their name and description only.
 const isLocked=k=>!!(PROGRAMS[k]&&PROGRAMS[k].locked);
 let prog=ORDER.find(k=>!isLocked(k))||"ppl";
@@ -516,7 +535,9 @@ function render(b){
   const ph=p.phases.find(x=>x.n===b.phase);document.getElementById("sh-phase").textContent=`${p.name} · ${ph?ph.name:""} · ${KIND[b.kind]}`;
   document.getElementById("sh-title").textContent=b.name;
   document.getElementById("sh-goal").textContent=b.goal;
-  document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(+x.dataset.v===st(b.id))));
+  const fixed=!STAFF&&appIds.has(b.id);
+  document.querySelectorAll("#sh-status button").forEach(x=>{x.setAttribute("aria-pressed",String(+x.dataset.v===st(b.id)));x.disabled=fixed});
+  const stNote=document.getElementById("sh-st-note");stNote.hidden=!fixed;stNote.textContent=fixed?"Your instructor marks this block in the PRP Training app.":"";
   const o=order(),i=o.indexOf(b);
   document.getElementById("sh-prev").disabled=i===0;
   document.getElementById("sh-next").disabled=i===o.length-1;
@@ -578,7 +599,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
 document.getElementById("sh-prev").onclick=()=>{const o=order(),i=o.indexOf(cur);if(i>0)open(o[i-1].id)};
 document.getElementById("sh-next").onclick=()=>{const o=order(),i=o.indexOf(cur);if(i<o.length-1)open(o[i+1].id)};
 document.getElementById("sh-status").addEventListener("click",e=>{
-  const btn=e.target.closest("button");if(!btn||!cur)return;
+  const btn=e.target.closest("button");if(!btn||!cur||btn.disabled)return;
   state.s[cur.id]=+btn.dataset.v;save();paint();
   document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(x===btn)));
 });
@@ -738,7 +759,7 @@ async function load(){
   if(out){out.innerHTML=`Signed in as ${h(session.email||"")} · <button class="linkish" type="button">Sign out</button>`;
     out.querySelector("button").onclick=async()=>{await signOut();location.reload()}}
   if(window.prpPolicyAck)window.prpPolicyAck();
-  startApp(content);
+  startApp(Object.assign(content,{WHO:session.email||""}));
 }
 (async()=>{
   const q=new URLSearchParams(location.search);
