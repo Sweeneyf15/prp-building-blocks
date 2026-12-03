@@ -154,6 +154,9 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .acs .nm{font-weight:700}
 .acs ul{margin:2px 0 0;padding-left:18px;color:var(--text-2);font-size:15px}
 .note{border-left:3px solid var(--peach);padding:6px 12px;color:var(--text-2);font-size:15px;background:rgba(233,182,140,.07)}
+.syl{border-left:3px solid var(--k-sign);padding:6px 12px;color:var(--text-2);font-size:15px;background:rgba(90,176,255,.07)}
+.syl b{color:var(--text);font-weight:600}
+.syl .sub{margin:2px 0 0;font-size:13px}
 .ready{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .ready label{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start;cursor:pointer;font-size:15px}
 .ready input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--peach)}
@@ -480,6 +483,8 @@ function render(b){
   let h="";sn=0;
   if(lo.length||hi.length) h+=`<div class="rel">${lo.length?`<div class="row">Sits on ${chips(lo)}</div>`:""}${hi.length?`<div class="row">Leads to ${chips(hi)}</div>`:""}</div>`;
   if(b.note) h+=`<div class="note">${esc(b.note)}</div>`;
+  /* Syllabus: only for a student whose instructor turned a syllabus on in the app (staff see every one) */
+  (PRP_CONTENT.SYLLABI||[]).filter(s=>s.program===prog&&s.blocks&&s.blocks[b.id]).forEach(s=>h+=`<div class="syl"><b>${PRP_CONTENT.STAFF?esc(s.name):"Your syllabus: "+esc(s.name)}</b> · ${esc(s.blocks[b.id])}${PRP_CONTENT.STAFF?`<p class="sub">Instructor view: only students with ${esc(s.name)} turned on in the PRP Training app see this line.</p>`:""}</div>`);
   /* 1 Read */
   let r=`<div class="refs">`;
   Object.entries(b.read).forEach(([bk,chs])=>chs.forEach(n=>r+=typeof n==="number"?`<div class="ref"><span class="tag">${bk} ${n}</span><a href="${bookUrl(bk,n)}" target="_blank" rel="noopener">${esc(BOOKS[bk].ch[n]||"")}</a></div>`:`<div class="ref"><span class="tag">${bk}${AIH_CH[n]?" "+AIH_CH[n]:""}</span><a href="${bookUrl(bk,n)}" target="_blank" rel="noopener">${esc(n)}</a></div>`));
