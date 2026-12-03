@@ -402,9 +402,10 @@ function fomHTML(b){
   const fam=acLock?(acLock==="c172"?"C172":"SR"):acPick?(acPick==="C172K"?"C172":"SR"):b.prog==="sr"?"SR":null;
   const seen=new Set();let rows="";
   ts.forEach(t=>FOM[t].forEach(([pg,ti,ac])=>{if(ac&&fam&&ac!==fam)return;const k=pg+ti;if(seen.has(k))return;seen.add(k);
-    rows+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${esc(ti)}</span></div>`}));
+    const n=(String(pg).match(/\d+/)||[])[0];
+    rows+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${n?`<a href="${FOM_URL}#page=${n}" target="_blank" rel="noopener">${esc(ti)}</a>`:esc(ti)}</span></div>`}));
   if(!rows)return "";
-  return `<div class="refs poh">${rows}</div><p class="sub"><a href="${FOM_URL}" target="_blank" rel="noopener">Open the PRP Flight Operations Manual (PDF)</a>. Pages are as printed in the FOM.</p>`;
+  return `<div class="refs poh">${rows}</div><p class="sub"><a href="${FOM_URL}" target="_blank" rel="noopener">Open the PRP Flight Operations Manual (PDF)</a>. Tap a topic to open the FOM at that page.</p>`;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 const st=id=>state.s[id]||0;
