@@ -154,6 +154,9 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .acs .nm{font-weight:700}
 .acs ul{margin:2px 0 0;padding-left:18px;color:var(--text-2);font-size:15px}
 .note{border-left:3px solid var(--peach);padding:6px 12px;color:var(--text-2);font-size:15px;background:rgba(233,182,140,.07)}
+.syl{border-left:3px solid var(--k-sign);padding:6px 12px;color:var(--text-2);font-size:15px;background:rgba(90,176,255,.07)}
+.syl b{color:var(--text);font-weight:600}
+.syl .sub{margin:2px 0 0;font-size:13px}
 .ready{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .ready label{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start;cursor:pointer;font-size:15px}
 .ready input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--peach)}
@@ -175,6 +178,14 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .tabs button{all:unset;cursor:pointer;padding:9px 16px;border-radius:10px;border:1px solid var(--line);font-family:var(--f-display);font-weight:700;font-size:18px;color:var(--text-2)}
 .tabs button[aria-selected="true"]{background:rgba(233,182,140,.16);color:var(--text);border-color:var(--peach)}
 .tabs button:focus-visible{outline:2px solid var(--peach);outline-offset:2px}
+.tabs button.locked{color:var(--text-3);border-style:dashed}
+.tabs button.locked::before{content:"";display:inline-block;width:11px;height:12px;margin-right:7px;vertical-align:-1px;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 12'%3E%3Cpath d='M2 5V3.5a3.5 3.5 0 0 1 7 0V5h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h1zm1.5 0h4V3.5a2 2 0 0 0-4 0V5z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 12'%3E%3Cpath d='M2 5V3.5a3.5 3.5 0 0 1 7 0V5h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h1zm1.5 0h4V3.5a2 2 0 0 0-4 0V5z'/%3E%3C/svg%3E") center/contain no-repeat}
+.locked-panel{max-width:560px;margin:28px auto;padding:22px;border:1px dashed var(--line);border-radius:14px;background:rgba(15,35,65,.6);text-align:center}
+.locked-panel h2{font-family:var(--f-display);font-size:26px;margin:0 0 8px}
+.locked-panel p{color:var(--text-2);margin:0 0 14px}
+.locked-panel .ack-btn{max-width:320px;margin:0 auto}
 .reg{font-family:var(--f-mono);font-size:14px;color:var(--text-3);margin:0 0 6px}
 .board{justify-items:stretch}
 .pyr-row{--lab:clamp(92px,20vw,180px);--w:max(70px,min(132px,calc((100vw - 64px - var(--lab)) / (var(--cols) * 1.08))));display:flex;align-items:flex-start;justify-content:safe center;gap:clamp(12px,3vw,32px);max-width:100%;overflow-x:auto;padding:4px 2px 8px}
@@ -231,7 +242,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
   <nav class="tabs" id="tabs" role="tablist" aria-label="Program"></nav>
 
   <section class="board" id="board" aria-label="Building blocks"></section>
-  <p class="hint">Start at the bottom and build up to the top. Tap a block to study it. Your progress is saved in this browser.</p>
+  <p class="hint" id="hint">Start at the bottom and build up to the top. Tap a block to study it. Your progress is saved in this browser.</p>
 
   <footer class="sources">
     <h2>Sources</h2>
@@ -402,7 +413,9 @@ try{const g=PRP_CONTENT.PROGRESS;
     if(!acFromLink&&AC_GROUPS[g.ac]){acLock=g.ac;try{localStorage.setItem(LOCK_KEY,g.ac)}catch(e){}}}
 }catch(e){}
 if(fromApp)document.getElementById("from-app").hidden=false;
-let prog="ppl";
+// Locked courses (not enrolled, not unlocked by an instructor) come with their name and description only.
+const isLocked=k=>!!(PROGRAMS[k]&&PROGRAMS[k].locked);
+let prog=ORDER.find(k=>!isLocked(k))||"ppl";
 const P=()=>PROGRAMS[prog];
 const R=b=>P().single?b.grow:b.row, X=b=>P().single?b.gx:b.x, same=(a,b)=>P().single||a.phase===b.phase;
 const order=()=>P().blocks.slice().sort((a,b)=>P().single?(a.grow-b.grow||a.gx-b.gx):(a.phase-b.phase||a.row-b.row||a.x-b.x));
@@ -410,7 +423,7 @@ const below=b=>P().blocks.filter(o=>same(o,b)&&R(o)===R(b)-1&&Math.abs(X(o)-X(b)
 const above=b=>P().blocks.filter(o=>same(o,b)&&R(o)===R(b)+1&&Math.abs(X(o)-X(b))===1);
 const phLabel=ph=>ph.n===0?"Start here":"Phase "+ph.n;
 const board=document.getElementById("board");
-document.getElementById("tabs").innerHTML=ORDER.map(k=>`<button role="tab" data-p="${k}" aria-selected="false">${esc(PROGRAMS[k].name)}</button>`).join("");
+document.getElementById("tabs").innerHTML=ORDER.map(k=>`<button role="tab" data-p="${k}" aria-selected="false"${isLocked(k)?' class="locked" title="Locked: ask your instructor"':""}>${esc(PROGRAMS[k].name)}</button>`).join("");
 const KIND={ground:"Ground",flight:"Flight",sign:"Scenario & sign-off"};
 
 function pyramid(list,rowOf,xOf,labels){
@@ -441,6 +454,13 @@ function drawBoard(){
   document.getElementById("p-lede").textContent=p.lede;
   document.querySelectorAll("#tabs button").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.p===prog)));
   board.innerHTML="";
+  document.getElementById("hint").hidden=!!p.locked;
+  if(p.locked){
+    board.innerHTML=`<div class="locked-panel"><h2>${esc(p.name)} is locked</h2>
+      <p>Your PRP instructor unlocks a course when you start it. Ask for access and PRP will be in touch.</p>
+      <button class="ack-btn" type="button" data-request="${prog}">Request access</button><p class="sub" data-request-msg></p></div>`;
+    paint();return;
+  }
   if(p.single){
     const labels=p.phases.map(ph=>{const bs=p.blocks.filter(b=>b.phase===ph.n);const rs=bs.map(b=>b.grow);return [ph,(Math.min(...rs)+Math.max(...rs))/2,bs.length]});
     board.appendChild(pyramid(p.blocks,b=>b.grow,b=>b.gx,labels));
@@ -455,10 +475,15 @@ function paint(){
   list.forEach(b=>{const h=document.getElementById("hex-"+b.id);if(!h)return;h.dataset.s=st(b.id);
     h.setAttribute("aria-label",`${b.name}, ${KIND[b.kind]}, ${["not started","introduced","complete"][st(b.id)]}`)});
   const done=list.filter(b=>st(b.id)===2).length, intro=list.filter(b=>st(b.id)===1).length, n=list.length;
-  document.getElementById("nums").innerHTML=`<b>${done}</b> of ${n} complete · ${intro} introduced`;
+  document.getElementById("nums").innerHTML=n?`<b>${done}</b> of ${n} complete · ${intro} introduced`:"Locked course";
+  if(!n){document.getElementById("bar").innerHTML="";return}
   document.getElementById("bar").innerHTML=`<span style="width:${done/n*100}%;background:var(--blk-done)"></span><span style="width:${intro/n*100}%;background:var(--blk-intro)"></span>`;
 }
-board.addEventListener("click",e=>{const h=e.target.closest(".hex");if(h)open(h.dataset.id)});
+board.addEventListener("click",async e=>{const h=e.target.closest(".hex");if(h)open(h.dataset.id);
+  const r=e.target.closest("[data-request]");if(!r||!window.prpRequestCourse)return;
+  const msg=board.querySelector("[data-request-msg]");r.disabled=true;r.textContent="Sending…";
+  try{await window.prpRequestCourse(r.dataset.request);r.textContent="Request sent";if(msg)msg.textContent="PRP has your request. The course opens here once your instructor unlocks it."}
+  catch(err){r.disabled=false;r.textContent="Request access";if(msg)msg.textContent="Couldn't send it: "+err.message}});
 document.getElementById("tabs").addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;
   close(true);prog=t.dataset.p;drawBoard();try{history.replaceState(null,"","#"+prog)}catch(e){}});
 
@@ -480,6 +505,8 @@ function render(b){
   let h="";sn=0;
   if(lo.length||hi.length) h+=`<div class="rel">${lo.length?`<div class="row">Sits on ${chips(lo)}</div>`:""}${hi.length?`<div class="row">Leads to ${chips(hi)}</div>`:""}</div>`;
   if(b.note) h+=`<div class="note">${esc(b.note)}</div>`;
+  /* Syllabus: only for a student whose instructor turned a syllabus on in the app (staff see every one) */
+  (PRP_CONTENT.SYLLABI||[]).filter(s=>s.program===prog&&s.blocks&&s.blocks[b.id]).forEach(s=>h+=`<div class="syl"><b>${PRP_CONTENT.STAFF?esc(s.name):"Your syllabus: "+esc(s.name)}</b> · ${esc(s.blocks[b.id])}${PRP_CONTENT.STAFF?`<p class="sub">Instructor view: only students with ${esc(s.name)} turned on in the PRP Training app see this line.</p>`:""}</div>`);
   /* 1 Read */
   let r=`<div class="refs">`;
   Object.entries(b.read).forEach(([bk,chs])=>chs.forEach(n=>r+=typeof n==="number"?`<div class="ref"><span class="tag">${bk} ${n}</span><a href="${bookUrl(bk,n)}" target="_blank" rel="noopener">${esc(BOOKS[bk].ch[n]||"")}</a></div>`:`<div class="ref"><span class="tag">${bk}${AIH_CH[n]?" "+AIH_CH[n]:""}</span><a href="${bookUrl(bk,n)}" target="_blank" rel="noopener">${esc(n)}</a></div>`));
@@ -548,6 +575,9 @@ function route(){
   const h=location.hash.slice(1);
   if(PROGRAMS[h]){close(true);prog=h;drawBoard();return}
   if(ALL[h]){open(h);return}
+  // A block of a locked course (#ins-7, #ipc3): show that course, locked.
+  const lk=ORDER.find(k=>isLocked(k)&&(h.startsWith(k+"-")||(/^(fr|ipc)\d/.test(h)&&h.replace(/\d.*$/,"")===k)));
+  if(lk){close(true);prog=lk}
   drawBoard();
 }
 window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(cur&&cur.id===h)return;route()});
@@ -666,6 +696,8 @@ function denied(a){
   }
 }
 gbody.addEventListener("click",e=>{if(e.target.closest("[data-out]"))signOut()});
+// Used by a locked course's Request access button.
+window.prpRequestCourse=async program=>call(SB+"/rest/v1/rpc/request_course_access",{body:{program},token:await token()});
 async function signOut(){const t=session&&session.at;saveSession(null);
   if(t)try{await call(SB+"/auth/v1/logout",{token:t})}catch(e){}
   signIn()}
