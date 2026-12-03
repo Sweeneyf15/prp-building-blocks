@@ -393,6 +393,14 @@ try{
   }
 }catch(e){}
 if(acFromLink&&!fromApp)try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}
+// Progress from the student's PRP Training app record, sent with the study material each time the site opens
+// (whether or not they came from the app): the instructor's marks replace this browser's for the blocks listed.
+// Their airplane comes along too, unless an app link already set it.
+try{const g=PRP_CONTENT.PROGRESS;
+  if(g){const ids=l=>(l||[]).filter(id=>ALL[id]),marks=[[ids(g.todo),0],[ids(g.intro),1],[ids(g.done),2]];
+    if(marks.some(([l])=>l.length)){marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));save();fromApp=true}
+    if(!acFromLink&&AC_GROUPS[g.ac]){acLock=g.ac;try{localStorage.setItem(LOCK_KEY,g.ac)}catch(e){}}}
+}catch(e){}
 if(fromApp)document.getElementById("from-app").hidden=false;
 let prog="ppl";
 const P=()=>PROGRAMS[prog];
