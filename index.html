@@ -359,15 +359,17 @@ try{const old=localStorage.getItem(OLD_KEY);
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{},a:p.a||{}}}}catch(e){}
 const AC_KEY="prp-building-blocks-aircraft";
 let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
-// The student's aircraft from the PRP Training app link (?ac=c172 or sr20): only that aircraft's POH is shown.
+// The student's aircraft from the PRP Training app link (?ac=c172 or sr20), or from the signed-in student's app
+// record: only that aircraft's POH is shown. The choice lasts for this tab only. It used to be saved in the browser
+// for good, so one Cirrus student's link (or sign-in) hid the Cessna 172 POH from everyone who used that browser later.
 const AC_GROUPS={c172:["C172K"],sr20:["SR20G6","SR20G7"],sr20g6:["SR20G6"],sr20g7:["SR20G7"]};
 const LOCK_KEY="prp-building-blocks-aircraft-lock";
-let acLock=null;try{const v=localStorage.getItem(LOCK_KEY);if(AC_GROUPS[v])acLock=v}catch(e){}
+try{localStorage.removeItem(LOCK_KEY)}catch(e){}
+let acLock=null;try{const v=sessionStorage.getItem(LOCK_KEY);if(AC_GROUPS[v])acLock=v}catch(e){}
+const setLock=v=>{acLock=AC_GROUPS[v]?v:null;try{acLock?sessionStorage.setItem(LOCK_KEY,acLock):sessionStorage.removeItem(LOCK_KEY)}catch(e){}};
 let acFromLink=false;
-try{const v=(new URLSearchParams(location.search).get("ac")||"").toLowerCase().replace(/[^a-z0-9]/g,"");
-  if(v){acFromLink=true;
-    if(AC_GROUPS[v]){acLock=v;try{localStorage.setItem(LOCK_KEY,v)}catch(e){}}
-    else{acLock=null;try{localStorage.removeItem(LOCK_KEY)}catch(e){}}}}catch(e){}
+try{const q=new URLSearchParams(location.search);
+  if(q.has("ac")){acFromLink=true;setLock((q.get("ac")||"").toLowerCase().replace(/[^a-z0-9]/g,""))}}catch(e){}
 const acFor=pk=>acPick||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
 function pohHTML(b){
   const ts=BLOCK_POH[b.id];if(!ts)return "";
@@ -443,7 +445,7 @@ if(acFromLink&&!fromApp)try{history.replaceState(null,"",location.pathname+locat
 try{const g=PRP_CONTENT.PROGRESS;
   if(g){const ids=l=>(l||[]).filter(id=>ALL[id]),marks=[[ids(g.todo),0],[ids(g.intro),1],[ids(g.done),2]];
     if(marks.some(([l])=>l.length)){fromAppMarks(marks);fromApp=true}
-    if(!acFromLink&&AC_GROUPS[g.ac]){acLock=g.ac;try{localStorage.setItem(LOCK_KEY,g.ac)}catch(e){}}}
+    if(!acFromLink)setLock(g.ac)}
 }catch(e){}
 if(fromApp)document.getElementById("from-app").hidden=false;
 // Locked courses (not enrolled, not unlocked by an instructor) come with their name and description only.
@@ -597,7 +599,7 @@ document.getElementById("sh-status").addEventListener("click",e=>{
   document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(x===btn)));
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
-  if(e.target.closest("[data-unlock]")&&cur){acLock=null;try{localStorage.removeItem(LOCK_KEY)}catch(e){}const y=body.scrollTop;render(cur);body.scrollTop=y;return}
+  if(e.target.closest("[data-unlock]")&&cur){setLock(null);const y=body.scrollTop;render(cur);body.scrollTop=y;return}
   const po=e.target.closest(".poh-open");if(po){openPoh(po);return}
   const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
     const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
