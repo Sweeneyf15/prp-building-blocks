@@ -347,9 +347,16 @@ function refHTML(s){
   return out+esc(s.slice(last));
 }
 const ALL={};Object.entries(PROGRAMS).forEach(([pk,p])=>p.blocks.forEach(b=>{b.prog=pk;ALL[b.id]=b}));
-const KEY="prp-building-blocks-v1";
-let state={s:{},c:{}};
-try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{}}}}catch(e){}
+// Block marks are kept in this browser per signed-in person (students and staff alike), so one person's taps on a
+// shared computer don't change another's board. Until December 2026 everyone on a browser shared one key: it moves
+// to the first person who signs in there.
+const WHO=String(PRP_CONTENT.WHO||"").trim().toLowerCase(),STAFF=!!PRP_CONTENT.STAFF;
+const OLD_KEY="prp-building-blocks-v1",KEY=OLD_KEY+":"+(WHO||"guest");
+// s: each block's mark. c: the "You've got this block" checkboxes. a: the instructor's marks from the app as last seen.
+let state={s:{},c:{},a:{}};
+try{const old=localStorage.getItem(OLD_KEY);
+  if(old!==null){if(WHO&&localStorage.getItem(KEY)===null)localStorage.setItem(KEY,old);localStorage.removeItem(OLD_KEY)}}catch(e){}
+try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{},a:p.a||{}}}}catch(e){}
 const AC_KEY="prp-building-blocks-aircraft";
 let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
 // The student's aircraft from the PRP Training app link (?ac=c172 or sr20): only that aircraft's POH is shown.
@@ -409,26 +416,33 @@ function fomHTML(b){
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 const st=id=>state.s[id]||0;
+// A student's marks from the PRP Training app. The first time, they color the board as the instructor marked it.
+// After that the student's own taps stay: a block changes only when the instructor changes its mark in the app.
+function fromAppMarks(marks){
+  marks.forEach(([l,v])=>l.forEach(id=>{if(state.a[id]===v)return;state.a[id]=v;if(v)state.s[id]=v;else delete state.s[id]}));
+  save();
+}
 // Progress from the PRP Training app, sent in the link: ?done=ppl-solo,...&intro=...&todo=...
-// The instructor's marks replace this browser's for the blocks listed; other blocks keep their own marks.
+// For a student, as fromAppMarks says. For staff, the link shows that student's marks on the blocks listed.
 let fromApp=false;
 try{
   const q=new URLSearchParams(location.search),ids=k=>(q.get(k)||"").split(",").filter(id=>ALL[id]);
   const marks=[[ids("todo"),0],[ids("intro"),1],[ids("done"),2]];
   if(marks.some(([l])=>l.length)){
-    marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));
-    save();fromApp=true;
+    if(STAFF){marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));save()}
+    else fromAppMarks(marks);
+    fromApp=true;
     // Keeps the program or block in the address, not the progress, so a shared or saved link carries none.
     history.replaceState(null,"",location.pathname+location.hash);
   }
 }catch(e){}
 if(acFromLink&&!fromApp)try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}
 // Progress from the student's PRP Training app record, sent with the study material each time the site opens
-// (whether or not they came from the app): the instructor's marks replace this browser's for the blocks listed.
+// (whether or not they came from the app), applied as fromAppMarks says.
 // Their airplane comes along too, unless an app link already set it.
 try{const g=PRP_CONTENT.PROGRESS;
   if(g){const ids=l=>(l||[]).filter(id=>ALL[id]),marks=[[ids(g.todo),0],[ids(g.intro),1],[ids(g.done),2]];
-    if(marks.some(([l])=>l.length)){marks.forEach(([l,v])=>l.forEach(id=>{if(v)state.s[id]=v;else delete state.s[id]}));save();fromApp=true}
+    if(marks.some(([l])=>l.length)){fromAppMarks(marks);fromApp=true}
     if(!acFromLink&&AC_GROUPS[g.ac]){acLock=g.ac;try{localStorage.setItem(LOCK_KEY,g.ac)}catch(e){}}}
 }catch(e){}
 if(fromApp)document.getElementById("from-app").hidden=false;
@@ -738,7 +752,7 @@ async function load(){
   if(out){out.innerHTML=`Signed in as ${h(session.email||"")} · <button class="linkish" type="button">Sign out</button>`;
     out.querySelector("button").onclick=async()=>{await signOut();location.reload()}}
   if(window.prpPolicyAck)window.prpPolicyAck();
-  startApp(content);
+  startApp(Object.assign(content,{WHO:session.email||""}));
 }
 (async()=>{
   const q=new URLSearchParams(location.search);
