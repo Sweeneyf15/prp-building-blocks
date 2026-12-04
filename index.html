@@ -381,10 +381,10 @@ function pohHTML(b){
   h+=`<p class="poh-t">${esc(A.t)}</p><div class="refs poh">`;
   const seen=new Set();
   ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx,pdf])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
-    const label=pdf&&A.pdf?`<button class="linkish poh-open" data-pdf="${ac}" data-page="${pdf}" title="Open the ${esc(A.name)} POH at this page">${esc(ti)}</button>`:esc(ti);
+    const label=pdf&&A.pdf?`<a href="#" role="button" class="poh-open" data-pdf="${ac}" data-page="${pdf}" title="Open the ${esc(A.name)} POH at this page">${esc(ti)}</a>`:esc(ti);
     h+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${label}${fx?`<span class="fx">${esc(fx)}</span>`:""}</span></div>`}));
   h+=`</div>`;
-  if(A.pdf) h+=`<p class="sub"><button class="linkish poh-open" data-pdf="${ac}" data-page="1">Open the full ${esc(A.name)} POH (PDF)</button>. Tap a reference to open it at that page. For PRP members only: please don't share it.</p><p class="sub poh-err" role="alert" hidden></p>`;
+  if(A.pdf) h+=`<p class="sub"><a href="#" role="button" class="poh-open" data-pdf="${ac}" data-page="1">Open the full ${esc(A.name)} POH (PDF)</a>. Tap a reference to open it at that page. For PRP members only: please don't share it.</p><p class="sub poh-err" role="alert" hidden></p>`;
   h+=`<p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
   if(acLock) h+=`<p class="sub">Showing your airplane from the PRP Training app. <button class="linkish" data-unlock="1">Show all aircraft</button></p>`;
   if(A.extra) h+=`<p class="sub">Also see: ${A.extra.map(([n,u])=>u?`<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`:esc(n)).join(" · ")}</p>`;
@@ -600,7 +600,7 @@ document.getElementById("sh-status").addEventListener("click",e=>{
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
   if(e.target.closest("[data-unlock]")&&cur){setLock(null);const y=body.scrollTop;render(cur);body.scrollTop=y;return}
-  const po=e.target.closest(".poh-open");if(po){openPoh(po);return}
+  const po=e.target.closest(".poh-open");if(po){e.preventDefault();openPoh(po);return}
   const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
     const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
 body.addEventListener("change",e=>{
