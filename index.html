@@ -170,6 +170,9 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .fom-banner .k{font-family:var(--f-display);font-weight:600;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--peach)}
 .fom-banner .t{font-family:var(--f-display);font-weight:700;font-size:20px;text-decoration:underline;text-decoration-color:var(--peach);text-underline-offset:3px}
 .fom-banner .d{font-size:14px;color:var(--text-2)}
+.start-refs{max-width:62ch}
+.poh-all{margin-top:8px;padding-left:14px;font-size:14px;color:var(--text-2)}
+.poh-all .k{font-family:var(--f-display);font-weight:600;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--peach);margin-right:6px}
 .poh-t{font-size:14px;color:var(--text-2);margin:0}
 .poh .ref{grid-template-columns:minmax(64px,auto) 1fr}
 .poh .ref .fx{display:block;font-size:13px;color:var(--text-3)}
@@ -221,7 +224,10 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
         <p class="lede" id="p-lede"></p>
       </div>
     </div>
+    <div class="start-refs">
     <a class="fom-banner" href="https://www.prpaviation.com/_files/ugd/7068d5_168233fd2430446092e10f4d21df4043.pdf" target="_blank" rel="noopener"><span class="k">Start here</span><span class="t">PRP Flight Operations Manual (FOM)</span><span class="d">PRP's policies, weather minimums, and the Cirrus and C172 flows and maneuvers. Every student should read it.</span></a>
+    <div class="poh-all" id="poh-all"></div>
+    </div>
     <div class="progress" aria-live="polite">
       <div class="nums" id="nums"></div>
       <p class="from-app" id="from-app" hidden>Colored from your PRP Training app: the blocks your instructor marked.</p>
@@ -358,9 +364,13 @@ try{const old=localStorage.getItem(OLD_KEY);
   if(old!==null){if(WHO&&localStorage.getItem(KEY)===null)localStorage.setItem(KEY,old);localStorage.removeItem(OLD_KEY)}}catch(e){}
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{},a:p.a||{}}}}catch(e){}
 const AC_KEY="prp-building-blocks-aircraft";
-let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
+// The airplane picked in the POH step lasts for this tab only, like the app airplane below, so it never carries
+// over to the next person on a shared computer.
+try{localStorage.removeItem(AC_KEY)}catch(e){}
+let acPick=null;try{const v=sessionStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
 // The student's aircraft from the PRP Training app link (?ac=c172 or sr20), or from the signed-in student's app
-// record: only that aircraft's POH is shown. The choice lasts for this tab only. It used to be saved in the browser
+// record: the POH step opens on that aircraft, but every POH (C172 and both Cirrus) stays one tap away on every course
+// so students can compare airplanes. The choice lasts for this tab only. It used to be saved in the browser
 // for good, so one Cirrus student's link (or sign-in) hid the Cessna 172 POH from everyone who used that browser later.
 const AC_GROUPS={c172:["C172K"],sr20:["SR20G6","SR20G7"],sr20g6:["SR20G6"],sr20g7:["SR20G7"]};
 const LOCK_KEY="prp-building-blocks-aircraft-lock";
@@ -370,30 +380,32 @@ const setLock=v=>{acLock=AC_GROUPS[v]?v:null;try{acLock?sessionStorage.setItem(L
 let acFromLink=false;
 try{const q=new URLSearchParams(location.search);
   if(q.has("ac")){acFromLink=true;setLock((q.get("ac")||"").toLowerCase().replace(/[^a-z0-9]/g,""))}}catch(e){}
-const acFor=pk=>acPick||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
+// Starts on the airplane picked in the POH step, else the student's airplane from the app, else the course's usual one.
+const acFor=pk=>acPick||(acLock&&AC_GROUPS[acLock][0])||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
 function pohHTML(b){
   const ts=BLOCK_POH[b.id];if(!ts)return "";
-  const allowed=k=>acLock?AC_GROUPS[acLock].includes(k):(b.prog!=="sr"||k!=="C172K");
-  const have=Object.keys(AIRCRAFT).filter(k=>allowed(k)&&ts.some(t=>POH[t][k]));if(!have.length)return "";
-  let ac=acFor(b.prog);if(!have.includes(ac))ac=have[0];
+  // Every aircraft gets a tab, even where its manual has no section listed for this block, so any member can
+  // open and compare all three POHs from any course.
+  const all=Object.keys(AIRCRAFT),have=all.filter(k=>ts.some(t=>POH[t][k]));if(!have.length)return "";
+  let ac=acFor(b.prog);if(!all.includes(ac))ac=have[0];
   const A=AIRCRAFT[ac];
-  let h=`<div class="seg ac-seg" role="group" aria-label="Aircraft">${have.map(k=>`<button data-ac="${k}" aria-pressed="${k===ac}">${esc(AIRCRAFT[k].name)}</button>`).join("")}</div>`;
+  let h=`<div class="seg ac-seg" role="group" aria-label="Aircraft">${all.map(k=>`<button data-ac="${k}" aria-pressed="${k===ac}">${esc(AIRCRAFT[k].name)}</button>`).join("")}</div>`;
   h+=`<p class="poh-t">${esc(A.t)}</p><div class="refs poh">`;
   const seen=new Set();
   ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx,pdf])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
     const label=pdf&&A.pdf?`<a href="#" role="button" class="poh-open" data-pdf="${ac}" data-page="${pdf}" title="Open the ${esc(A.name)} POH at this page">${esc(ti)}</a>`:esc(ti);
     h+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${label}${fx?`<span class="fx">${esc(fx)}</span>`:""}</span></div>`}));
   h+=`</div>`;
+  if(!seen.size) h+=`<p class="sub">No specific section is listed for this block in the ${esc(A.name)} manual yet. Open the full manual below to compare.</p>`;
   if(A.pdf) h+=`<p class="sub"><a href="#" role="button" class="poh-open" data-pdf="${ac}" data-page="1">Open the full ${esc(A.name)} POH (PDF)</a>. Tap a reference to open it at that page. For PRP members only: please don't share it.</p><p class="sub poh-err" role="alert" hidden></p>`;
   h+=`<p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
-  if(acLock) h+=`<p class="sub">Showing your airplane from the PRP Training app. <button class="linkish" data-unlock="1">Show all aircraft</button></p>`;
   if(A.extra) h+=`<p class="sub">Also see: ${A.extra.map(([n,u])=>u?`<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`:esc(n)).join(" · ")}</p>`;
   return h;
 }
 // Opens a POH PDF at a page. The PDFs sit in PRP's private storage; the study-site function hands a signed-in
 // member a link that works for a few minutes. The tab opens first, so the browser doesn't block it as a pop-up.
 async function openPoh(btn){
-  const err=body.querySelector(".poh-err");if(err)err.hidden=true;
+  const err=(btn.closest("#poh-all")||body).querySelector(".poh-err");if(err)err.hidden=true;
   const w=window.open("","_blank");
   try{
     if(w)w.document.write("<p style='font-family:sans-serif;padding:16px'>Opening the POH…</p>");
@@ -405,10 +417,16 @@ async function openPoh(btn){
     if(err){err.textContent="Couldn't open the POH: "+(e.message||"try again in a minute")+".";err.hidden=false}
   }
 }
+// Every POH, on every course, under the FOM banner.
+{const el=document.getElementById("poh-all");
+  const ks=Object.keys(AIRCRAFT).filter(k=>AIRCRAFT[k].pdf);
+  if(el&&ks.length){
+    el.innerHTML=`<span class="k">Aircraft POHs</span>${ks.map(k=>`<a href="#" role="button" class="poh-open" data-pdf="${k}" data-page="1" title="${esc(AIRCRAFT[k].t)}">${esc(AIRCRAFT[k].name)}</a>`).join(" · ")}. For PRP members only: please don't share them.<p class="sub poh-err" role="alert" hidden></p>`;
+    el.addEventListener("click",e=>{const po=e.target.closest(".poh-open");if(po){e.preventDefault();openPoh(po)}})}}
 function fomHTML(b){
   const ts=BLOCK_FOM[b.id];if(!ts)return "";
-  // Aircraft-specific flows follow the student's airplane from the app, or the airplane picked in the POH step.
-  const fam=acLock?(acLock==="c172"?"C172":"SR"):acPick?(acPick==="C172K"?"C172":"SR"):b.prog==="sr"?"SR":null;
+  // Aircraft-specific flows follow the airplane picked in the POH step, or else the student's airplane from the app.
+  const fam=acPick?(acPick==="C172K"?"C172":"SR"):acLock?(acLock==="c172"?"C172":"SR"):b.prog==="sr"?"SR":null;
   const seen=new Set();let rows="";
   ts.forEach(t=>FOM[t].forEach(([pg,ti,ac])=>{if(ac&&fam&&ac!==fam)return;const k=pg+ti;if(seen.has(k))return;seen.add(k);
     const n=(String(pg).match(/\d+/)||[])[0];
@@ -599,9 +617,8 @@ document.getElementById("sh-status").addEventListener("click",e=>{
   document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(x===btn)));
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
-  if(e.target.closest("[data-unlock]")&&cur){setLock(null);const y=body.scrollTop;render(cur);body.scrollTop=y;return}
   const po=e.target.closest(".poh-open");if(po){e.preventDefault();openPoh(po);return}
-  const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
+  const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{sessionStorage.setItem(AC_KEY,acPick)}catch(e){}
     const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
 body.addEventListener("change",e=>{
   const t=e.target;if(!t.matches(".ready input")||!cur)return;
