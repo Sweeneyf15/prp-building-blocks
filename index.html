@@ -161,8 +161,18 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .ready label{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start;cursor:pointer;font-size:15px}
 .ready input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--peach)}
 .ready input:checked+span{color:var(--text-3);text-decoration:line-through;text-decoration-color:var(--text-3)}
-.ac-seg{flex-wrap:wrap}
-.ac-seg button{padding:5px 11px;font-size:13px}
+.poh-pick{display:grid;gap:4px;max-width:420px}
+.poh-pick span{font-family:var(--f-display);font-weight:600;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--peach)}
+.poh-pick select{font:inherit;font-size:15px;font-weight:600;color:var(--text);background:var(--sheet-2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:100%}
+.my-poh{display:grid;gap:8px}
+.my-topics{margin:0;padding-left:20px;font-size:15px}
+.my-poh p{margin:0}
+.my-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.my-name{display:grid;gap:2px}
+.my-name input{font:inherit;font-size:15px;color:var(--text);background:var(--sheet-2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;width:10em;max-width:100%}
+.my-btn{all:unset;cursor:pointer;font-size:14px;font-weight:600;color:var(--text);border:1px solid var(--peach);border-radius:10px;padding:7px 12px;background:rgba(233,182,140,.10)}
+.my-btn:focus-visible,.my-btn:focus-within{outline:2px solid var(--peach);outline-offset:1px}
+.poh-pick select:focus-visible{outline:2px solid var(--peach);outline-offset:1px}
 .linkish{all:unset;cursor:pointer;color:var(--peach);text-decoration:underline}
 .linkish:focus-visible{outline:2px solid var(--peach)}
 .fom-banner{display:grid;gap:2px;text-decoration:none;color:var(--text);border:1.5px solid var(--peach);border-radius:12px;padding:10px 14px;background:rgba(233,182,140,.10);max-width:62ch}
@@ -358,10 +368,10 @@ try{const old=localStorage.getItem(OLD_KEY);
   if(old!==null){if(WHO&&localStorage.getItem(KEY)===null)localStorage.setItem(KEY,old);localStorage.removeItem(OLD_KEY)}}catch(e){}
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s:p.s||{},c:p.c||{},a:p.a||{}}}}catch(e){}
 const AC_KEY="prp-building-blocks-aircraft";
-let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
+let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v]||v==="MINE")acPick=v}catch(e){}
 // The student's aircraft from the PRP Training app link (?ac=c172 or sr20), or from the signed-in student's app
-// record: only that aircraft's POH is shown. The choice lasts for this tab only. It used to be saved in the browser
-// for good, so one Cirrus student's link (or sign-in) hid the Cessna 172 POH from everyone who used that browser later.
+// record: it picks which POH the drop-down starts on (it never hides the others). It lasts for this tab only, so one
+// student's airplane doesn't become the default for everyone who uses that browser later.
 const AC_GROUPS={c172:["C172K"],sr20:["SR20G6","SR20G7"],sr20g6:["SR20G6"],sr20g7:["SR20G7"]};
 const LOCK_KEY="prp-building-blocks-aircraft-lock";
 try{localStorage.removeItem(LOCK_KEY)}catch(e){}
@@ -370,14 +380,24 @@ const setLock=v=>{acLock=AC_GROUPS[v]?v:null;try{acLock?sessionStorage.setItem(L
 let acFromLink=false;
 try{const q=new URLSearchParams(location.search);
   if(q.has("ac")){acFromLink=true;setLock((q.get("ac")||"").toLowerCase().replace(/[^a-z0-9]/g,""))}}catch(e){}
-const acFor=pk=>acPick||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
+const acFor=pk=>(AIRCRAFT[acPick]&&acPick)||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
+// The POH step: a drop-down of every manual in AIRCRAFT with references for this block, so a new manual (an SR22,
+// say) shows up once it's added to AIRCRAFT and POH. It starts on the airplane from the app link or the student's
+// record, then the manual last picked in this browser, then the course's usual airplane. A pick is remembered.
+function pohStart(have,pk){
+  if(acPick==="MINE")return "MINE";
+  if(acLock){const g=AC_GROUPS[acLock].filter(k=>have.includes(k));if(g.length)return g.includes(acPick)?acPick:g[0]}
+  if(acPick&&have.includes(acPick))return acPick;
+  const d=acFor(pk);return have.includes(d)?d:have[0];
+}
 function pohHTML(b){
   const ts=BLOCK_POH[b.id];if(!ts)return "";
-  const allowed=k=>acLock?AC_GROUPS[acLock].includes(k):(b.prog!=="sr"||k!=="C172K");
-  const have=Object.keys(AIRCRAFT).filter(k=>allowed(k)&&ts.some(t=>POH[t][k]));if(!have.length)return "";
-  let ac=acFor(b.prog);if(!have.includes(ac))ac=have[0];
+  const have=Object.keys(AIRCRAFT).filter(k=>ts.some(t=>POH[t][k]));if(!have.length)return "";
+  const ac=pohStart(have,b.prog);
+  const mine=`<option value="MINE"${ac==="MINE"?" selected":""}>${myPoh?"My POH: "+esc(myPoh.name):"My POH (add your own PDF)"}</option>`;
+  let h=`<label class="poh-pick"><span>Your airplane's POH</span><select data-ac-pick="1">${have.map(k=>`<option value="${k}"${k===ac?" selected":""}>${esc(AIRCRAFT[k].name)}</option>`).join("")}${mine}</select></label>`;
+  if(ac==="MINE"){const k=acPick;acPick=null;const base=pohStart(have,b.prog);acPick=k;return h+myPohHTML(ts,base)}
   const A=AIRCRAFT[ac];
-  let h=`<div class="seg ac-seg" role="group" aria-label="Aircraft">${have.map(k=>`<button data-ac="${k}" aria-pressed="${k===ac}">${esc(AIRCRAFT[k].name)}</button>`).join("")}</div>`;
   h+=`<p class="poh-t">${esc(A.t)}</p><div class="refs poh">`;
   const seen=new Set();
   ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx,pdf])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
@@ -386,9 +406,57 @@ function pohHTML(b){
   h+=`</div>`;
   if(A.pdf) h+=`<p class="sub"><a href="#" role="button" class="poh-open" data-pdf="${ac}" data-page="1">Open the full ${esc(A.name)} POH (PDF)</a>. Tap a reference to open it at that page. For PRP members only: please don't share it.</p><p class="sub poh-err" role="alert" hidden></p>`;
   h+=`<p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
-  if(acLock) h+=`<p class="sub">Showing your airplane from the PRP Training app. <button class="linkish" data-unlock="1">Show all aircraft</button></p>`;
   if(A.extra) h+=`<p class="sub">Also see: ${A.extra.map(([n,u])=>u?`<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`:esc(n)).join(" · ")}</p>`;
   return h;
+}
+// "My POH": a person's own POH PDF for an airplane PRP doesn't have a manual for. It is kept in this browser only
+// (IndexedDB, per signed-in person) and never uploaded. There are no page numbers for it, so the block's POH topics
+// are listed for the student to look up. myPoh holds its name and size; the file is read only when opened.
+const MY_DB="prp-my-poh",MY_ID=WHO||"guest";let myPoh=null;
+function myStore(mode,fn){return new Promise((ok,no)=>{let r;try{r=indexedDB.open(MY_DB,1)}catch(e){return no(e)}
+  r.onupgradeneeded=()=>r.result.createObjectStore("files");r.onerror=()=>no(r.error);
+  r.onsuccess=()=>{const db=r.result,tx=db.transaction("files",mode),q=fn(tx.objectStore("files"));
+    tx.oncomplete=()=>{db.close();ok(q&&q.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error)}}})}
+const myGet=()=>myStore("readonly",st=>st.get(MY_ID));
+const myPut=v=>myStore("readwrite",st=>st.put(v,MY_ID));
+const myDel=()=>myStore("readwrite",st=>st.delete(MY_ID));
+const myRerender=()=>{if(cur){const y=body.scrollTop;render(cur);body.scrollTop=y}};
+myGet().then(v=>{if(v&&v.file){myPoh={name:v.name,size:v.file.size};myRerender()}}).catch(()=>{});
+const mb=n=>(n/1048576).toFixed(n<10485760?1:0)+" MB";
+// The topics come from the manual the drop-down would otherwise start on, without the make- or model-specific ones.
+function myPohHTML(ts,base){
+  const topics=[...new Set(ts.flatMap(t=>(POH[t][base]||[]).map(r=>r[1])))].filter(t=>!/cirrus|cessna|perspective|garmin|\bPIM\b|iFOM/i.test(t));
+  let h=`<div class="my-poh">`;
+  if(myPoh){
+    h+=`<p><a href="#" role="button" class="my-open">Open my POH: ${esc(myPoh.name)} (PDF)</a> <span class="sub">${mb(myPoh.size)}</span></p>
+<div class="my-row"><label class="my-name"><span class="sub">Name</span><input type="text" maxlength="40" value="${esc(myPoh.name)}" data-my-name="1"></label>
+<label class="my-btn">Replace PDF<input type="file" accept="application/pdf,.pdf" data-my-file="1" hidden></label>
+<button type="button" class="my-btn" data-my-remove="1">Remove</button></div>`;
+  }else{
+    h+=`<p class="sub">Flying an airplane PRP doesn't have a manual for? Add its POH here. Name it (for example "SR22T G6"), then choose the PDF.</p>
+<div class="my-row"><label class="my-name"><span class="sub">Name</span><input type="text" maxlength="40" placeholder="SR22T G6" data-my-name="1"></label>
+<label class="my-btn">Choose PDF<input type="file" accept="application/pdf,.pdf" data-my-file="1" hidden></label></div>`;
+  }
+  h+=`<p class="sub poh-err" role="alert" hidden></p><p class="sub">Your PDF stays in this browser on this device only. It is never uploaded to PRP, and nobody else signed in here sees it.</p></div>`;
+  if(topics.length) h+=`<p class="poh-t">Look these up in your POH (page numbers differ by airplane):</p><ul class="my-topics">${topics.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`;
+  h+=`<p class="sub">Always use the POH/AFM for the airplane you're flying.</p>`;
+  return h;
+}
+function myErr(m){const e=body.querySelector(".poh-err");if(e){e.textContent=m;e.hidden=false}}
+async function myFile(input){
+  const f=input.files&&input.files[0];if(!f)return;
+  if(!/pdf$/i.test(f.type)&&!/\.pdf$/i.test(f.name))return myErr("That isn't a PDF. Choose the POH's PDF file.");
+  const typed=(body.querySelector("[data-my-name]")||{}).value;
+  const name=(typed||"").trim()||(myPoh&&myPoh.name)||f.name.replace(/\.pdf$/i,"").slice(0,40);
+  try{await myPut({name,file:f,at:new Date().toISOString()});myPoh={name,size:f.size};myRerender()}
+  catch(e){myErr("Couldn't save it in this browser"+(e&&e.name==="QuotaExceededError"?": not enough space":"")+".")}
+}
+async function myOpen(){
+  const w=window.open("","_blank");
+  try{const v=await myGet();if(!v||!v.file)throw 0;
+    const url=URL.createObjectURL(v.file.type?v.file:new Blob([v.file],{type:"application/pdf"}));
+    if(w)w.location.replace(url);else location.href=url;setTimeout(()=>URL.revokeObjectURL(url),60000)}
+  catch(e){if(w)w.close();myErr("Couldn't open your POH. Try choosing the PDF again.")}
 }
 // Opens a POH PDF at a page. The PDFs sit in PRP's private storage; the study-site function hands a signed-in
 // member a link that works for a few minutes. The tab opens first, so the browser doesn't block it as a pop-up.
@@ -408,7 +476,7 @@ async function openPoh(btn){
 function fomHTML(b){
   const ts=BLOCK_FOM[b.id];if(!ts)return "";
   // Aircraft-specific flows follow the student's airplane from the app, or the airplane picked in the POH step.
-  const fam=acLock?(acLock==="c172"?"C172":"SR"):acPick?(acPick==="C172K"?"C172":"SR"):b.prog==="sr"?"SR":null;
+  const fam=acLock?(acLock==="c172"?"C172":"SR"):AIRCRAFT[acPick]?(acPick==="C172K"?"C172":"SR"):b.prog==="sr"?"SR":null;
   const seen=new Set();let rows="";
   ts.forEach(t=>FOM[t].forEach(([pg,ti,ac])=>{if(ac&&fam&&ac!==fam)return;const k=pg+ti;if(seen.has(k))return;seen.add(k);
     const n=(String(pg).match(/\d+/)||[])[0];
@@ -599,12 +667,19 @@ document.getElementById("sh-status").addEventListener("click",e=>{
   document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(x===btn)));
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
-  if(e.target.closest("[data-unlock]")&&cur){setLock(null);const y=body.scrollTop;render(cur);body.scrollTop=y;return}
   const po=e.target.closest(".poh-open");if(po){e.preventDefault();openPoh(po);return}
-  const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
-    const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
+  if(e.target.closest(".my-open")){e.preventDefault();myOpen();return}
+  if(e.target.closest("[data-my-remove]")){myDel().then(()=>{myPoh=null;myRerender()}).catch(()=>myErr("Couldn't remove it. Try again."));return}
+});
 body.addEventListener("change",e=>{
-  const t=e.target;if(!t.matches(".ready input")||!cur)return;
+  const t=e.target;
+  // A POH pick wins over the app's airplane for the rest of this visit and is the browser's default from now on.
+  if(t.matches("[data-my-file]")){myFile(t);return}
+  if(t.matches("[data-my-name]")){const n=t.value.trim().slice(0,40);
+    if(myPoh&&n&&n!==myPoh.name)myGet().then(v=>v&&myPut({...v,name:n})).then(()=>{myPoh.name=n;myRerender()}).catch(()=>myErr("Couldn't rename it."));return}
+  if(t.matches("[data-ac-pick]")&&cur&&(AIRCRAFT[t.value]||t.value==="MINE")){acPick=t.value;setLock(null);try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
+    const y=body.scrollTop;render(cur);body.scrollTop=y;const ns=body.querySelector("[data-ac-pick]");if(ns)ns.focus();return}
+  if(!t.matches(".ready input")||!cur)return;
   const arr=state.c[cur.id]||[];arr[+t.dataset.j]=t.checked;state.c[cur.id]=arr;save();
 });
 function route(){
