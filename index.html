@@ -161,8 +161,10 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .ready label{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start;cursor:pointer;font-size:15px}
 .ready input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--peach)}
 .ready input:checked+span{color:var(--text-3);text-decoration:line-through;text-decoration-color:var(--text-3)}
-.ac-seg{flex-wrap:wrap}
-.ac-seg button{padding:5px 11px;font-size:13px}
+.poh-pick{display:grid;gap:4px;max-width:420px}
+.poh-pick span{font-family:var(--f-display);font-weight:600;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--peach)}
+.poh-pick select{font:inherit;font-size:15px;font-weight:600;color:var(--text);background:var(--sheet-2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:100%}
+.poh-pick select:focus-visible{outline:2px solid var(--peach);outline-offset:1px}
 .linkish{all:unset;cursor:pointer;color:var(--peach);text-decoration:underline}
 .linkish:focus-visible{outline:2px solid var(--peach)}
 .fom-banner{display:grid;gap:2px;text-decoration:none;color:var(--text);border:1.5px solid var(--peach);border-radius:12px;padding:10px 14px;background:rgba(233,182,140,.10);max-width:62ch}
@@ -360,8 +362,8 @@ try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);state={s
 const AC_KEY="prp-building-blocks-aircraft";
 let acPick=null;try{const v=localStorage.getItem(AC_KEY);if(AIRCRAFT[v])acPick=v}catch(e){}
 // The student's aircraft from the PRP Training app link (?ac=c172 or sr20), or from the signed-in student's app
-// record: only that aircraft's POH is shown. The choice lasts for this tab only. It used to be saved in the browser
-// for good, so one Cirrus student's link (or sign-in) hid the Cessna 172 POH from everyone who used that browser later.
+// record: it picks which POH the drop-down starts on (it never hides the others). It lasts for this tab only, so one
+// student's airplane doesn't become the default for everyone who uses that browser later.
 const AC_GROUPS={c172:["C172K"],sr20:["SR20G6","SR20G7"],sr20g6:["SR20G6"],sr20g7:["SR20G7"]};
 const LOCK_KEY="prp-building-blocks-aircraft-lock";
 try{localStorage.removeItem(LOCK_KEY)}catch(e){}
@@ -371,13 +373,20 @@ let acFromLink=false;
 try{const q=new URLSearchParams(location.search);
   if(q.has("ac")){acFromLink=true;setLock((q.get("ac")||"").toLowerCase().replace(/[^a-z0-9]/g,""))}}catch(e){}
 const acFor=pk=>acPick||(["sr","ins","cfii","ipc"].includes(pk)?"SR20G6":"C172K");
+// The POH step: a drop-down of every manual in AIRCRAFT with references for this block, so a new manual (an SR22,
+// say) shows up once it's added to AIRCRAFT and POH. It starts on the airplane from the app link or the student's
+// record, then the manual last picked in this browser, then the course's usual airplane. A pick is remembered.
+function pohStart(have,pk){
+  if(acLock){const g=AC_GROUPS[acLock].filter(k=>have.includes(k));if(g.length)return g.includes(acPick)?acPick:g[0]}
+  if(acPick&&have.includes(acPick))return acPick;
+  const d=acFor(pk);return have.includes(d)?d:have[0];
+}
 function pohHTML(b){
   const ts=BLOCK_POH[b.id];if(!ts)return "";
-  const allowed=k=>acLock?AC_GROUPS[acLock].includes(k):(b.prog!=="sr"||k!=="C172K");
-  const have=Object.keys(AIRCRAFT).filter(k=>allowed(k)&&ts.some(t=>POH[t][k]));if(!have.length)return "";
-  let ac=acFor(b.prog);if(!have.includes(ac))ac=have[0];
+  const have=Object.keys(AIRCRAFT).filter(k=>ts.some(t=>POH[t][k]));if(!have.length)return "";
+  const ac=pohStart(have,b.prog);
   const A=AIRCRAFT[ac];
-  let h=`<div class="seg ac-seg" role="group" aria-label="Aircraft">${have.map(k=>`<button data-ac="${k}" aria-pressed="${k===ac}">${esc(AIRCRAFT[k].name)}</button>`).join("")}</div>`;
+  let h=`<label class="poh-pick"><span>Your airplane's POH</span><select data-ac-pick="1">${have.map(k=>`<option value="${k}"${k===ac?" selected":""}>${esc(AIRCRAFT[k].name)}</option>`).join("")}</select></label>`;
   h+=`<p class="poh-t">${esc(A.t)}</p><div class="refs poh">`;
   const seen=new Set();
   ts.forEach(t=>(POH[t][ac]||[]).forEach(([pg,ti,fx,pdf])=>{const k=pg+ti;if(seen.has(k))return;seen.add(k);
@@ -386,7 +395,6 @@ function pohHTML(b){
   h+=`</div>`;
   if(A.pdf) h+=`<p class="sub"><a href="#" role="button" class="poh-open" data-pdf="${ac}" data-page="1">Open the full ${esc(A.name)} POH (PDF)</a>. Tap a reference to open it at that page. For PRP members only: please don't share it.</p><p class="sub poh-err" role="alert" hidden></p>`;
   h+=`<p class="sub">${esc(A.note)} Always use the POH/AFM for the airplane you're flying; it governs over this summary.</p>`;
-  if(acLock) h+=`<p class="sub">Showing your airplane from the PRP Training app. <button class="linkish" data-unlock="1">Show all aircraft</button></p>`;
   if(A.extra) h+=`<p class="sub">Also see: ${A.extra.map(([n,u])=>u?`<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`:esc(n)).join(" · ")}</p>`;
   return h;
 }
@@ -599,12 +607,14 @@ document.getElementById("sh-status").addEventListener("click",e=>{
   document.querySelectorAll("#sh-status button").forEach(x=>x.setAttribute("aria-pressed",String(x===btn)));
 });
 body.addEventListener("click",e=>{const c=e.target.closest("[data-go]");if(c)open(c.dataset.go);
-  if(e.target.closest("[data-unlock]")&&cur){setLock(null);const y=body.scrollTop;render(cur);body.scrollTop=y;return}
   const po=e.target.closest(".poh-open");if(po){e.preventDefault();openPoh(po);return}
-  const a=e.target.closest("[data-ac]");if(a&&cur){acPick=a.dataset.ac;try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
-    const y=body.scrollTop;render(cur);body.scrollTop=y;const nb=body.querySelector(`[data-ac="${acPick}"]`);if(nb)nb.focus()}});
+});
 body.addEventListener("change",e=>{
-  const t=e.target;if(!t.matches(".ready input")||!cur)return;
+  const t=e.target;
+  // A POH pick wins over the app's airplane for the rest of this visit and is the browser's default from now on.
+  if(t.matches("[data-ac-pick]")&&cur&&AIRCRAFT[t.value]){acPick=t.value;setLock(null);try{localStorage.setItem(AC_KEY,acPick)}catch(e){}
+    const y=body.scrollTop;render(cur);body.scrollTop=y;const ns=body.querySelector("[data-ac-pick]");if(ns)ns.focus();return}
+  if(!t.matches(".ready input")||!cur)return;
   const arr=state.c[cur.id]||[];arr[+t.dataset.j]=t.checked;state.c[cur.id]=arr;save();
 });
 function route(){
