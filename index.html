@@ -474,15 +474,17 @@ async function openPoh(btn){
   }
 }
 function fomHTML(b){
-  const ts=BLOCK_FOM[b.id];if(!ts)return "";
+  const ts=BLOCK_FOM[b.id]||[];
   // Aircraft-specific flows follow the student's airplane from the app, or the airplane picked in the POH step.
   const fam=acLock?(acLock==="c172"?"C172":"SR"):AIRCRAFT[acPick]?(acPick==="C172K"?"C172":"SR"):b.prog==="sr"?"SR":null;
   const seen=new Set();let rows="";
   ts.forEach(t=>FOM[t].forEach(([pg,ti,ac])=>{if(ac&&fam&&ac!==fam)return;const k=pg+ti;if(seen.has(k))return;seen.add(k);
     const n=(String(pg).match(/\d+/)||[])[0];
     rows+=`<div class="ref"><span class="tag">${esc(pg)}</span><span>${n?`<a href="${FOM_URL}#page=${n}" target="_blank" rel="noopener">${esc(ti)}</a>`:esc(ti)}</span></div>`}));
-  if(!rows)return "";
-  return `<div class="refs poh">${rows}</div><p class="sub"><a href="${FOM_URL}" target="_blank" rel="noopener">Open the PRP Flight Operations Manual (PDF)</a>. Tap a topic to open the FOM at that page.</p>`;
+  // PRP's own papers (engine failure decisions, Cirrus approaches) are PRP references, so they sit here with the FOM.
+  const pp=(PRP_READ[b.id]||[]).map(([tg,t,u])=>`<div class="ref"><span class="tag">${esc(tg)}</span><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></div>`).join("");
+  if(!rows&&!pp)return "";
+  return (rows?`<div class="refs poh">${rows}</div><p class="sub"><a href="${FOM_URL}" target="_blank" rel="noopener">Open the PRP Flight Operations Manual (PDF)</a>. Tap a topic to open the FOM at that page.</p>`:"")+(pp?`<p class="sub"><b>PRP papers</b></p><div class="refs">${pp}</div>`:"");
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 const st=id=>state.s[id]||0;
@@ -613,15 +615,14 @@ function render(b){
   /* 1 Read */
   let r=`<div class="refs">`;
   Object.entries(b.read).forEach(([bk,chs])=>chs.forEach(n=>r+=typeof n==="number"?`<div class="ref"><span class="tag">${bk} ${n}</span><a href="${bookUrl(bk,n)}" target="_blank" rel="noopener">${esc(BOOKS[bk].ch[n]||"")}</a></div>`:`<div class="ref"><span class="tag">${bk}${AIH_CH[n]?" "+AIH_CH[n]:""}</span><a href="${bookUrl(bk,n)}" target="_blank" rel="noopener">${esc(n)}</a></div>`));
-  (PRP_READ[b.id]||[]).forEach(([tg,t,u])=>r+=`<div class="ref"><span class="tag">${esc(tg)}</span><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></div>`);
   r+=`</div>`;
   const bks=Object.keys(b.read);
   if(bks.length) r+=`<p class="sub">Free on faa.gov: ${bks.map(bk=>`<a href="${BOOKS[bk].u}" target="_blank" rel="noopener">${esc(BOOKS[bk].t)}</a>`).join(" · ")}</p>`;
-  else if(!PRP_READ[b.id]) r=`<p class="sub">No handbook reading for this block. Use the references below.</p>`;
+  else r=`<p class="sub">No handbook reading for this block. Use the references below.</p>`;
   h+=step(1,"Read the FAA handbooks",r);
   /* POH */
   const poh=pohHTML(b);if(poh) h+=step(2,"Check it in your airplane's POH",poh);
-  const fom=fomHTML(b);if(fom) h+=step(2,"Fly it the PRP way: Flight Operations Manual",fom);
+  const fom=fomHTML(b);if(fom) h+=step(2,BLOCK_FOM[b.id]?"Fly it the PRP way: Flight Operations Manual":"Fly it the PRP way",fom);
   /* 2 Regs */
   if(b.regs.length) h+=step(2,"Review the regulations and guidance",`<ul class="plain">${b.regs.map(x=>`<li>${refHTML(x)}</li>`).join("")}</ul><p class="sub"><a href="https://www.ecfr.gov/current/title-14" target="_blank" rel="noopener">14 CFR on eCFR</a> · <a href="https://www.faa.gov/air_traffic/publications/atpubs/aim_html/" target="_blank" rel="noopener">AIM</a> · <a href="https://www.faa.gov/regulations_policies/advisory_circulars" target="_blank" rel="noopener">Advisory circulars</a></p>`);
   /* 3 ACS */
