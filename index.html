@@ -196,6 +196,19 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 .locked-panel h2{font-family:var(--f-display);font-size:26px;margin:0 0 8px}
 .locked-panel p{color:var(--text-2);margin:0 0 14px}
 .locked-panel .ack-btn{max-width:320px;margin:0 auto}
+.guest-req{max-width:560px;margin:28px auto;padding:22px;border:1.5px solid var(--peach);border-radius:14px;background:rgba(15,35,65,.75)}
+.guest-req h2{font-family:var(--f-display);font-size:26px;margin:0 0 6px}
+.guest-req>p{color:var(--text-2);margin:0 0 14px}
+.guest-req form{display:grid;gap:12px}
+.gr-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){.gr-two{grid-template-columns:1fr}}
+.guest-req label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--text-2)}
+.guest-req input,.guest-req select,.guest-req textarea{font:inherit;font-size:16px;font-weight:400;color:var(--text);background:var(--sheet-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;box-sizing:border-box}
+.guest-req textarea{min-height:90px;resize:vertical}
+.guest-req input:focus-visible,.guest-req select:focus-visible,.guest-req textarea:focus-visible{outline:2px solid var(--peach);outline-offset:1px}
+.guest-req .gr-msg{margin:0;font-size:15px;color:var(--text-2)}
+.guest-req .gr-msg.err{color:#ffb4a8}
+.guest-req .gr-done{font-size:18px;color:var(--ok);margin:0}
 .reg{font-family:var(--f-mono);font-size:14px;color:var(--text-3);margin:0 0 6px}
 .board{justify-items:stretch}
 .pyr-row{--lab:clamp(92px,20vw,180px);--w:max(70px,min(132px,calc((100vw - 64px - var(--lab)) / (var(--cols) * 1.08))));display:flex;align-items:flex-start;justify-content:safe center;gap:clamp(12px,3vw,32px);max-width:100%;overflow-x:auto;padding:4px 2px 8px}
@@ -253,6 +266,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 
   <section class="board" id="board" aria-label="Building blocks"></section>
   <p class="hint" id="hint">Start at the bottom and build up to the top. Tap a block to study it. Your progress is saved in this browser.</p>
+  <section class="guest-req" id="guest-req" aria-labelledby="gr-title" hidden></section>
 
   <footer class="sources">
     <h2>Sources</h2>
@@ -560,6 +574,7 @@ function drawBoard(){
   document.querySelectorAll("#tabs button").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.p===prog)));
   board.innerHTML="";
   document.getElementById("hint").hidden=!!p.locked;
+  drawGuestRequest();
   if(p.locked){
     board.innerHTML=`<div class="locked-panel"><h2>${esc(p.name)} is locked</h2>
       <p>Your PRP instructor unlocks a course when you start it. Ask for access and PRP will be in touch.</p>
@@ -575,6 +590,44 @@ function drawBoard(){
   }
   paint();
 }
+// Guests (signed in, but not on PRP's client list) get a training request form on the Flight Review and IPC pages,
+// the same as the app's. Sending it makes them a training Prospect and emails the PRP office.
+const INTERESTS=["Flight Review","IPC","Private Pilot","Instrument Rating","Commercial Pilot","Cirrus Transition","Upset Recovery (UPRT)","Other"];
+let guestSent=false;
+function drawGuestRequest(){
+  const box=document.getElementById("guest-req");
+  const show=!!PRP_CONTENT.GUEST&&(prog==="fr"||prog==="ipc");box.hidden=!show&&!guestSent;
+  if(guestSent){box.hidden=!(prog==="fr"||prog==="ipc");return}
+  if(!show){box.innerHTML="";return}
+  const pick=prog==="ipc"?"IPC":"Flight Review";
+  box.innerHTML=`<h2 id="gr-title">Request training</h2>
+<p>Want to fly with PRP Aviation? Tell us how to reach you and what you're looking for, and someone from PRP will call you.</p>
+<form novalidate>
+<div class="gr-two"><label>First name<input name="first" autocomplete="given-name" required maxlength="60"></label>
+<label>Last name<input name="last" autocomplete="family-name" required maxlength="60"></label></div>
+<label>Phone<input name="phone" type="tel" autocomplete="tel" required maxlength="30"></label>
+<label>Interested in<select name="interest">${INTERESTS.map(i=>`<option${i===pick?" selected":""}>${esc(i)}</option>`).join("")}</select></label>
+<label>Questions (optional)<textarea name="message" maxlength="2000"></textarea></label>
+<p class="gr-msg" role="alert" hidden></p>
+<button class="ack-btn" type="submit">Send request</button>
+</form>`;
+}
+document.getElementById("guest-req").addEventListener("submit",async e=>{
+  e.preventDefault();const f=e.target,btn=f.querySelector("button"),msg=f.querySelector(".gr-msg");
+  const v=k=>f.elements[k].value.trim(),data={first:v("first"),last:v("last"),phone:v("phone"),interest:v("interest"),message:v("message")};
+  const say=(t,err)=>{msg.textContent=t;msg.classList.toggle("err",!!err);msg.hidden=!t};
+  const miss=["first","last","phone"].find(k=>!data[k]);
+  if(miss){say("Please fill in your "+{first:"first name",last:"last name",phone:"phone number"}[miss]+".",true);f.elements[miss].focus();return}
+  if(data.phone.replace(/\D/g,"").length<7){say("Please check your phone number.",true);f.elements.phone.focus();return}
+  if(!window.prpTrainingRequest)return;
+  btn.disabled=true;btn.textContent="Sending…";say("");
+  try{await window.prpTrainingRequest(data);
+    guestSent=true;PRP_CONTENT.GUEST=false;
+    const box=document.getElementById("guest-req");
+    box.innerHTML=`<h2 id="gr-title">Request sent</h2><p class="gr-done" role="status">Thanks! Someone from PRP Aviation will call you soon.</p>`;
+  }catch(err){btn.disabled=false;btn.textContent="Send request";
+    say(err.status===409?(err.message||"This form is for guests."):"Couldn't send it: "+(err.message||"try again in a minute")+".",true)}
+});
 function paint(){
   const list=P().blocks;
   list.forEach(b=>{const h=document.getElementById("hex-"+b.id);if(!h)return;h.dataset.s=st(b.id);
@@ -810,6 +863,7 @@ function denied(a){
 gbody.addEventListener("click",e=>{if(e.target.closest("[data-out]"))signOut()});
 // Used by a locked course's Request access button.
 window.prpPohLink=async ac=>call(FN+"/poh?ac="+encodeURIComponent(ac),{method:"GET",token:await token()});
+window.prpTrainingRequest=async data=>call(FN+"/request",{body:data,token:await token()});
 window.prpRequestCourse=async program=>call(SB+"/rest/v1/rpc/request_course_access",{body:{program},token:await token()});
 async function signOut(){const t=session&&session.at;saveSession(null);
   if(t)try{await call(SB+"/auth/v1/logout",{token:t})}catch(e){}
