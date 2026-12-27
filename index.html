@@ -204,6 +204,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,4vw,46px);l
 @media (max-width:480px){.gr-two{grid-template-columns:1fr}}
 .guest-req label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--text-2)}
 .guest-req input,.guest-req select,.guest-req textarea{font:inherit;font-size:16px;font-weight:400;color:var(--text);background:var(--sheet-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;box-sizing:border-box}
+.guest-req input.gr-ro{color:var(--text-3);background:transparent}
 .guest-req textarea{min-height:90px;resize:vertical}
 .guest-req input:focus-visible,.guest-req select:focus-visible,.guest-req textarea:focus-visible{outline:2px solid var(--peach);outline-offset:1px}
 .guest-req .gr-msg{margin:0;font-size:15px;color:var(--text-2)}
@@ -590,13 +591,14 @@ function drawBoard(){
   }
   paint();
 }
-// Guests (signed in, but not on PRP's client list) get a training request form on the Flight Review and IPC pages,
+// Guests (signed in, but not on PRP's client list) and Prospects get a training request form on the Flight Review and IPC pages,
 // the same as the app's. Sending it makes them a training Prospect and emails the PRP office.
 const INTERESTS=["Flight Review","IPC","Private Pilot","Instrument Rating","Commercial Pilot","Cirrus Transition","Upset Recovery (UPRT)","Other"];
+const FLORIDA=["Yes","No","Not sure"],STARTS=["As soon as possible","In the next 3 months","Later this year","Just looking for now"];
 let guestSent=false;
 function drawGuestRequest(){
   const box=document.getElementById("guest-req");
-  const show=!!PRP_CONTENT.GUEST&&(prog==="fr"||prog==="ipc");box.hidden=!show&&!guestSent;
+  const show=!!(PRP_CONTENT.GUEST||PRP_CONTENT.PROSPECT)&&(prog==="fr"||prog==="ipc");box.hidden=!show&&!guestSent;
   if(guestSent){box.hidden=!(prog==="fr"||prog==="ipc");return}
   if(!show){box.innerHTML="";return}
   const pick=prog==="ipc"?"IPC":"Flight Review";
@@ -606,6 +608,11 @@ function drawGuestRequest(){
 <div class="gr-two"><label>First name<input name="first" autocomplete="given-name" required maxlength="60"></label>
 <label>Last name<input name="last" autocomplete="family-name" required maxlength="60"></label></div>
 <label>Phone<input name="phone" type="tel" autocomplete="tel" required maxlength="30"></label>
+<label>Sign-in email<input value="${esc(WHO)}" readonly aria-readonly="true" tabindex="-1" class="gr-ro"></label>
+<label>Another email to reach you (optional)<input name="contact_email" type="email" autocomplete="email" maxlength="120"></label>
+<label>Where are you based? (city, state)<input name="location" autocomplete="address-level2" required maxlength="80" placeholder="Ocala, FL"></label>
+<label>Can you train in Florida?<select name="florida"><option value="">Choose one</option>${FLORIDA.map(o=>`<option>${esc(o)}</option>`).join("")}</select></label>
+<label>When would you like to start?<select name="start"><option value="">Choose one</option>${STARTS.map(o=>`<option>${esc(o)}</option>`).join("")}</select></label>
 <label>Interested in<select name="interest">${INTERESTS.map(i=>`<option${i===pick?" selected":""}>${esc(i)}</option>`).join("")}</select></label>
 <label>Questions (optional)<textarea name="message" maxlength="2000"></textarea></label>
 <p class="gr-msg" role="alert" hidden></p>
@@ -614,15 +621,19 @@ function drawGuestRequest(){
 }
 document.getElementById("guest-req").addEventListener("submit",async e=>{
   e.preventDefault();const f=e.target,btn=f.querySelector("button"),msg=f.querySelector(".gr-msg");
-  const v=k=>f.elements[k].value.trim(),data={first:v("first"),last:v("last"),phone:v("phone"),interest:v("interest"),message:v("message")};
+  const v=k=>f.elements[k].value.trim(),data={first:v("first"),last:v("last"),phone:v("phone"),interest:v("interest"),message:v("message"),
+    contact_email:v("contact_email"),location:v("location"),florida:v("florida"),start:v("start")};
   const say=(t,err)=>{msg.textContent=t;msg.classList.toggle("err",!!err);msg.hidden=!t};
-  const miss=["first","last","phone"].find(k=>!data[k]);
-  if(miss){say("Please fill in your "+{first:"first name",last:"last name",phone:"phone number"}[miss]+".",true);f.elements[miss].focus();return}
+  const NEED={first:"Please fill in your first name.",last:"Please fill in your last name.",phone:"Please fill in your phone number.",
+    location:"Please tell us where you're based.",florida:"Please say whether you can train in Florida.",start:"Please say when you'd like to start."};
+  const miss=Object.keys(NEED).find(k=>!data[k]);
+  if(miss){say(NEED[miss],true);f.elements[miss].focus();return}
   if(data.phone.replace(/\D/g,"").length<7){say("Please check your phone number.",true);f.elements.phone.focus();return}
+  if(data.contact_email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.contact_email)){say("Please check the other email address.",true);f.elements.contact_email.focus();return}
   if(!window.prpTrainingRequest)return;
   btn.disabled=true;btn.textContent="Sending…";say("");
   try{await window.prpTrainingRequest(data);
-    guestSent=true;PRP_CONTENT.GUEST=false;
+    guestSent=true;PRP_CONTENT.GUEST=PRP_CONTENT.PROSPECT=false;
     const box=document.getElementById("guest-req");
     box.innerHTML=`<h2 id="gr-title">Request sent</h2><p class="gr-done" role="status">Thanks! Someone from PRP Aviation will call you soon.</p>`;
   }catch(err){btn.disabled=false;btn.textContent="Send request";
